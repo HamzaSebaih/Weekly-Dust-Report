@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dust Days METAR</title>
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    /* -------------------- THEME TOKENS -------------------- */
+    :root {
+      --radius: 14px;
+      --shadow: 0 10px 30px rgba(0,0,0,.15);
+      --ease: cubic-bezier(.2,.6,.2,1);
+      --focus: 0 0 0 3px rgba(37,99,235,.35);
+      --font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+
+    /* Dark theme */
+    :root[data-theme="dark"] {
+      --bg: #0b0d10;
+      --bg-soft: #1b222b;
+      --panel: #12161b;
+      --border: #1b2330;
+      --chip: #1a2028;
+      --muted: #8a93a4;
+      --text: #e6e9ef;
+      --accent: #4aa3ff;
+      --ok: #28c76f;
+      --warn: #ff9f43;
+      --danger: #ff5b57;
+      --du: #caa574;
+      --badge-bg: #0e1319;
+      --badge-border: #2b3646;
+      --badge-muted: #a5b0c2;
+      --gradient: radial-gradient(1200px 600px at 10% -10%, var(--bg-soft) 0%, var(--bg) 60%) fixed;
+    }
+
+    /* Light theme */
+    :root[data-theme="light"] {
+      --bg: #f5f7fb;
+      --bg-soft: #eaf0f8;
+      --panel: #ffffff;
+      --border: #e5e7eb;
+      --chip: #f1f5f9;
+      --muted: #6b7280;
+      --text: #0b1220;
+      --accent: #2563eb;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --du: #a06a00;
+      --badge-bg: #f8fafc;
+      --badge-border: #d8dee6;
+      --badge-muted: #667085;
+      --gradient: radial-gradient(1200px 600px at 10% -10%, #ffffff 0%, var(--bg) 60%) fixed;
+      --shadow: 0 8px 24px rgba(2,6,23,.08);
+    }
+
+    /* Base (we set the attribute at runtime, but default to system here) */
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme]) { color-scheme: light; }
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme]) { color-scheme: dark; }
+    }
+
+    * { box-sizing: border-box }
+    html, body { height: 100% }
+    body {
+      margin: 0;
+      font: var(--font);
+      color: var(--text);
+      background: var(--gradient);
+      transition: background-color .25s var(--ease), color .25s var(--ease), background-image .25s var(--ease);
+    }
+    a { color: var(--accent); text-decoration: none }
+    img { max-width: 100% }
+
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    :focus-visible { outline: none; box-shadow: var(--focus) }
+
+    /* Header */
+    header {
+      position: sticky; top: 0; z-index: 5;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 85%, transparent), color-mix(in srgb, var(--bg) 60%, transparent));
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .bar { max-width: 1200px; margin: auto; padding: 12px 18px; display: flex; align-items: center; gap: 14px }
+    .title { font-weight: 700; letter-spacing: .2px }
+    .title span { opacity: .7; font-weight: 500; margin-left: .5rem }
+    .spacer { flex: 1 }
+    .btn {
+      display:inline-flex; align-items:center; gap:8px;
+      padding:8px 12px; border-radius: 10px; border:1px solid var(--border);
+      background: var(--chip); color: var(--text); cursor: pointer;
+      transition: transform .06s ease;
+    }
+    .btn:active{ transform: translateY(1px) }
+
+    /* Layout */
+    .wrap { max-width: 1200px; margin: 24px auto; padding: 0 18px; display: grid; grid-template-columns: 260px 1fr 220px; gap: 16px }
+    @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr } aside.right { order: 2 } }
+
+    aside, main {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      transition: background-color .25s var(--ease), border-color .25s var(--ease);
+    }
+
+    /* Left sidebar */
+    aside.left { padding: 16px }
+    .section { font-size: 12px; text-transform: uppercase; color: var(--muted); letter-spacing: .08em; margin: 10px 0 8px }
+    .list { display: flex; flex-direction: column; gap: 6px }
+    .pill { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--chip); border: 1px solid var(--border); cursor: pointer }
+    .pill.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent) inset }
+    .muted { color: var(--muted) }
+
+    /* Controls */
+    .controls { display:flex; flex-wrap:wrap; gap:10px; padding:14px; border-bottom:1px solid var(--border) }
+    .ctrl { display:flex; align-items:center; gap:8px; padding:8px 10px; background: var(--chip); border:1px solid var(--border); border-radius:12px }
+    .ctrl label { font-size:12px; color: var(--muted) }
+    select, input[type="search"] { appearance:none; background:transparent; border:0; color:var(--text); outline:none; font-family: inherit; font-size: inherit; min-height: 24px }
+    select { padding-right: 18px }
+    .hint { font-size: 12px; color: var(--muted); margin-left:auto }
+
+    /* Main area */
+    main .results { padding: 16px }
+    .day { margin: 14px 0 10px; border-top: 1px dashed var(--border); padding-top: 14px }
+    .day:first-child { border-top: 0; padding-top: 0 }
+    .date { font-weight: 700; opacity: .9; margin-bottom: 8px }
+
+    .metar { display: grid; grid-template-columns: 130px 1fr; gap: 12px; align-items: start; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 86%, var(--bg-soft)); border: 1px solid var(--border) }
+    .ts { white-space: nowrap; color: color-mix(in srgb, var(--accent) 70%, var(--text)) }
+    .line { white-space: pre-wrap; word-break: break-word }
+
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--badge-border); background: var(--badge-bg); color: var(--badge-muted); font-size:12px; margin-left: 8px }
+    .badge.du { background: #2b2620; border-color:#3a2f22; color:#f0e2c9 }
+    .badge.vis { background:#1d242b; border-color:#2c3a4d; color:#b4d8ff }
+    :root[data-theme="light"] .badge.vis { background:#eef2ff; border-color:#c7d2fe; color:#1e3a8a }
+
+    /* Right sidebar */
+    aside.right { padding: 16px }
+    .chips { display: flex; flex-direction: column; gap: 8px }
+    .chip { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--chip); cursor: pointer }
+    .chip.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent) inset }
+    .tiny { font-size: 12px; color: var(--muted) }
+
+    footer { max-width: 1200px; margin: 30px auto 60px; color: var(--muted); padding: 0 18px }
+    code.small { background: var(--badge-bg); padding: 3px 6px; border-radius: 6px; border: 1px solid var(--badge-border) }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important }
+    }
+      /* --- Ensure text colors swap correctly in light mode --- */
+    body, .title, .line { color: var(--text); }
+    .tiny, .section, .ctrl label, .muted, .hint { color: var(--muted); }
+    .ts { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <div class="title">Dust Days METAR <span>— quick filter for dust events</span></div>
+      <div class="spacer"></div>
+      <button id="themeToggle" class="btn" type="button" aria-pressed="false" title="Toggle dark/light">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+          <path d="M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+        </svg>
+        <span>Theme</span>
+      </button>
+      <a class="btn" href="#" aria-disabled="true" title="Demo only">Demo</a>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <aside class="left" aria-label="Filters by country and station">
+      <div class="section">Country</div>
+      <div class="list" id="countryList"></div>
+
+      <div class="section" style="margin-top:16px">Stations</div>
+      <div class="list" id="stationList"></div>
+      <div class="tiny" style="margin-top:10px">Tip: click to toggle. Use the top selector to choose country first.</div>
+    </aside>
+
+    <main>
+      <div class="controls" role="region" aria-label="Filter controls">
+        <div class="ctrl">
+          <label for="countrySelect">Country</label>
+          <select id="countrySelect" aria-label="Select country"></select>
+        </div>
+        <div class="ctrl">
+          <label for="stationSelect">Station IDs</label>
+          <input type="search" id="stationSelect" placeholder="e.g. OERK OEJN" style="min-width:160px" aria-label="Filter by station IDs (space separated)">
+        </div>
+        <div class="ctrl">
+          <label for="periodSelect">Period</label>
+          <select id="periodSelect">
+            <option value="24">past 24 hours</option>
+            <option value="48">past 48 hours (2 days)</option>
+            <option value="168" selected>past 168 hours (week)</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label for="tzSelect">Time zone</label>
+          <select id="tzSelect">
+            <option value="UTC">UTC</option>
+            <option value="KSA">KSA (UTC+3)</option>
+          </select>
+        </div>
+        <div class="spacer"></div>
+        <div class="hint" id="summary">—</div>
+      </div>
+      <div class="results" id="results" aria-live="polite">Loading data...</div>
+    </main>
+
+    <aside class="right">
+      <div class="section">Quick period</div>
+      <div class="chips">
+        <button class="chip" data-period="24">Past 24 hours</button>
+        <button class="chip" data-period="48">Past 48 hours</button>
+        <button class="chip active" data-period="168">Past 168 hours</button>
+      </div>
+      <div class="section" style="margin-top:18px">Time zone</div>
+      <div class="chips">
+        <button class="chip tz active" data-tz="UTC">UTC</button>
+        <button class="chip tz" data-tz="KSA">KSA</button>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    Built for clarity: dust flags <span class="badge du">DU</span> and visibility tokens <span class="badge vis">####</span> are highlighted. Grouping respects your time zone selection.
+  </footer>
+
+<script>
+  // --------------------- THEME ---------------------
+  (function initTheme(){
+    const key = 'theme-preference';
+    const root = document.documentElement;
+    function getPreferred(){
+      const stored = localStorage.getItem(key);
+      if (stored === 'light' || stored === 'dark') return stored;
+      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    function setTheme(mode){
+      root.setAttribute('data-theme', mode);
+      // reflect to color-scheme for form controls
+      root.style.colorScheme = mode;
+      localStorage.setItem(key, mode);
+      const pressed = mode === 'dark';
+      const btn = document.getElementById('themeToggle');
+      if (btn) btn.setAttribute('aria-pressed', String(pressed));
+    }
+    setTheme(getPreferred());
+    document.getElementById('themeToggle')?.addEventListener('click', ()=>{
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      setTheme(next);
+    });
+  })();
+
+  // --------------------- DATA ---------------------
+const icaoStationsSA = [
+  'OEAB','OEAH','OEAO','OEBA','OEBH','OEDM','OEDR','OEGN','OEGT','OEHL',
+  'OEJB','OEJN','OEKJ','OEKK','OEKM','OEMA','OEMH','OENG','OEPA','OEPS',
+  'OERF','OERK','OERR','OERY','OESH','OESK','OETB','OETF','OETR','OEWD',
+  'OEWJ','OEYN'
+];
+
+  const stations = [
+    { id: 'OERK', country: 'KSA', name: 'Riyadh King Khalid' },
+    { id: 'OEDF', country: 'KSA', name: 'Dhahran' },
+    { id: 'OENG', country: 'KSA', name: 'Najran' },
+    { id: 'OEJN', country: 'KSA', name: 'Jeddah King Abdulaziz' },
+    { id: 'OEMA', country: 'KSA', name: 'Madinah' },
+  ];
+  // fill missing with placeholders
+  icaoStationsSA.forEach(icao => {
+    if (!stations.some(s => s.id === icao)) {
+      stations.push({ id: icao, country: 'KSA', name: '(Name not set)' });
+    }
+  });
+
+  let allMetarData = [];
+
+  // --------------------- STATE ---------------------
+  const state = {
+    country: 'all',
+    stations: new Set(), // empty = all
+    period: '168',
+    tz: 'UTC',
+  };
+  const countries = Array.from(new Set(stations.map(s => s.country))).sort();
+
+  // --------------------- API Fetch & Parsing ---------------------
+  async function fetchMetarData() {
+    const baseUrl = 'https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?network=SA__ASOS&data=metar&hours=168&tz=UTC&format=onlydata&direct=yes';
+    const stationParams = icaoStationsSA.map(s => `station=${s}`).join('&');
+    const url = `${baseUrl}&${stationParams}`;
+
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      const textData = await response.text();
+
+      return textData
+        .trim()
+        .split('\n')
+        .slice(6)
+        .map(line => {
+          const parts = line.split(',');
+          if (parts.length < 3) return null;
+          return { station: parts[0], time: parts[1], metar: parts.slice(2).join(',') };
+        })
+        .filter(Boolean);
+
+    } catch (error) {
+      console.error('Failed to fetch METAR data:', error);
+      document.getElementById('results').innerHTML = `<p style="color:var(--danger)">Failed to load data from the server. Please try refreshing the page.</p>`;
+      return [];
+    }
+  }
+
+  // --------------------- HELPERS ---------------------
+  const tzInfo = { UTC: { label: 'UTC', offsetMin: 0 }, KSA: { label: 'KSA', offsetMin: 3*60 } };
+  const qs = sel => document.querySelector(sel);
+
+  function withTZ(date, tzKey){
+    const d = new Date(date.getTime());
+    const offset = tzInfo[tzKey].offsetMin * 60 * 1000;
+    return new Date(d.getTime() + offset);
+  }
+  function fmtTime(d){
+    return d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', timeZone: 'UTC' });
+  }
+  function groupByDate(rows, tz){
+    const map = new Map();
+    for(const r of rows){
+      const shown = withTZ(new Date(r.time), tz);
+      const key = `${shown.getUTCFullYear()}/${shown.getUTCMonth()+1}/${shown.getUTCDate()}`;
+      if(!map.has(key)) map.set(key, []);
+      map.get(key).push({ ...r, _shown: shown });
+    }
+    const sorted = Array.from(map.entries()).sort((a,b)=> new Date(b[0]) - new Date(a[0]));
+    sorted.forEach(([,arr])=>arr.sort((a,b)=> b._shown - a._shown));
+    return sorted;
+  }
+  function hoursAgo(limit){
+    if(limit === 'all') return -Infinity;
+    const h = Number(limit);
+    return Date.now() - h * 3600 * 1000;
+  }
+  function highlightMETAR(line){
+    return line
+      .replace(/\b(BLDU|DU|SA|\+BLSA|BLSA|SS|-BLSA|\+SS|\+BLDU|-SA|DR|-BLDU|\+SA|DS|\+DU|BLSA BLDU|PO|TS SA|DU BLDU|TS BLDU|RA BLDU|SA BLDU|TSSA|BLSA BLSA|BLDU TS|VCTS BLDU)\b/g, '<span class="badge phenom">$1<\/span>')
+      .replace(/\s(\d{4})\s/g, (m, p1) => ` <span class="badge vis">${p1}<\/span> `);
+  }
+  function summarize(count){
+    const parts = [];
+    parts.push(state.country === 'all' ? 'All countries' : state.country);
+    parts.push(state.stations.size ? `${state.stations.size} station(s)` : 'all stations');
+    parts.push(state.period === 'all' ? 'all time' : `last ${state.period}h`);
+    parts.push(state.tz);
+    return parts.join(' • ')+` • ${count} report${count!==1?'s':''}`;
+  }
+
+  // --------------------- UI ---------------------
+  const countrySelect = qs('#countrySelect');
+  const stationSelect = qs('#stationSelect');
+  const periodSelect = qs('#periodSelect');
+  const tzSelect = qs('#tzSelect');
+  const results = qs('#results');
+  const summary = qs('#summary');
+
+  function renderCountryControls(){
+    countrySelect.innerHTML = `<option value="all">all</option>` + countries.map(c=>`<option value="${c}">${c}</option>`).join('');
+    countrySelect.value = state.country;
+
+    const list = document.getElementById('countryList');
+    list.innerHTML = '';
+    const btnAll = document.createElement('button');
+    btnAll.className = 'pill' + (state.country==='all'?' active':'');
+    btnAll.textContent = 'all country';
+    btnAll.onclick = ()=>{state.country='all'; state.stations.clear(); renderAll();};
+    list.appendChild(btnAll);
+    countries.forEach(c=>{
+      const b = document.createElement('button');
+      b.className = 'pill' + (state.country===c?' active':'');
+      b.textContent = c;
+      b.onclick = ()=>{state.country=c; state.stations.clear(); renderAll();};
+      list.appendChild(b);
+    });
+  }
+
+  function renderStationControls(){
+    const pool = state.country==='all' ? stations : stations.filter(s=>s.country===state.country);
+    const box = document.getElementById('stationList');
+    box.innerHTML = '';
+    const btnAll = document.createElement('button');
+    btnAll.className = 'pill' + (state.stations.size===0?' active':'');
+    btnAll.textContent = 'all';
+    btnAll.onclick = ()=>{state.stations.clear(); renderAll();};
+    box.appendChild(btnAll);
+    pool.forEach(s=>{
+      const b = document.createElement('button');
+      b.className = 'pill' + (state.stations.has(s.id)?' active':'');
+      b.innerHTML = `<strong>${s.id}</strong> <span class="muted">${s.country}</span>`;
+      b.onclick = ()=>{
+        if(state.stations.has(s.id)) state.stations.delete(s.id); else state.stations.add(s.id);
+        renderAll();
+      };
+      box.appendChild(b);
+    });
+
+    // keep input in sync with current state
+    stationSelect.value = [...state.stations].join(' ');
+  }
+
+  function renderResults(){
+    const after = hoursAgo(state.period);
+    const allowedStations = state.stations.size ? state.stations : null;
+    const allowedCountry = state.country==='all' ? null : state.country;
+
+    const filtered = allMetarData.filter(r=>{
+      if (!r.time) return false;
+      const t = new Date(r.time).getTime();
+      if(t < after) return false;
+      const st = stations.find(s=>s.id===r.station);
+      if (allowedCountry && st && st.country !== allowedCountry) return false;
+      if (allowedStations && !allowedStations.has(r.station)) return false;
+      return true;
+    });
+
+    const groups = groupByDate(filtered, state.tz);
+    results.innerHTML = '';
+
+    if (groups.length === 0) {
+      results.textContent = 'No matching reports found for the selected filters.';
+    }
+
+    for(const [dateKey, arr] of groups){
+      const day = document.createElement('div');
+      day.className = 'day';
+      const label = document.createElement('div');
+      label.className = 'date';
+      label.textContent = dateKey.replaceAll('-', '/');
+      day.appendChild(label);
+      arr.forEach(item=>{
+        const st = stations.find(s=>s.id===item.station) || { country: 'N/A' };
+        const row = document.createElement('div');
+        row.className = 'metar';
+        const ts = document.createElement('div');
+        ts.className = 'ts';
+        const local = item._shown;
+        const tzSuffix = state.tz==='UTC'?'Z':'+03';
+        ts.textContent = `${fmtTime(local)} ${tzSuffix}`;
+        const line = document.createElement('div');
+        line.className = 'line';
+        line.innerHTML = `<strong>${item.station}</strong> <span class="badge">${st.country}</span> — ${highlightMETAR(item.metar)}`;
+        row.appendChild(ts);
+        row.appendChild(line);
+        day.appendChild(row);
+      });
+      results.appendChild(day);
+    }
+    summary.textContent = summarize(filtered.length);
+  }
+
+  function renderAll(){
+    renderCountryControls();
+    renderStationControls();
+    renderResults();
+
+    document.querySelectorAll('aside.right .chip').forEach(ch=>{
+      if(ch.dataset.period){ ch.classList.toggle('active', ch.dataset.period===state.period); }
+    });
+    document.querySelectorAll('aside.right .chip.tz').forEach(ch=>{
+      ch.classList.toggle('active', ch.dataset.tz===state.tz);
+    });
+  }
+
+  // --------------------- EVENTS ---------------------
+  countrySelect.addEventListener('change', e=>{ state.country = e.target.value; state.stations.clear(); renderAll(); });
+  stationSelect.addEventListener('input', e => {
+    const searchString = e.target.value.toUpperCase().trim();
+    const stationsArray = searchString.split(/\s+/).filter(Boolean);
+    state.stations = new Set(stationsArray);
+    renderAll();
+  });
+  periodSelect.addEventListener('change', e=>{ state.period = e.target.value; renderAll(); });
+  tzSelect.addEventListener('change', e=>{ state.tz = e.target.value; renderAll(); });
+
+  document.querySelectorAll('aside.right .chip').forEach(ch=>{
+    ch.addEventListener('click', ()=>{
+      const p = ch.dataset.period;
+      const tz = ch.dataset.tz;
+      if(p){ state.period = p; periodSelect.value = p; }
+      if(tz){ state.tz = tz; tzSelect.value = tz; }
+      renderAll();
+    });
+  });
+
+  // --------------------- INIT ---------------------
+  async function initializeApp() {
+    allMetarData = await fetchMetarData();
+    const weatherPhenomena = [
+      'BLDU','DU','SA','+BLSA','BLSA','SS','-BLSA','+SS','+BLDU','-SA','DR','-BLDU','+SA','DS','+DU','BLSA BLDU','PO','TS SA','DU BLDU','TS BLDU','RA BLDU','SA BLDU','TSSA','BLSA BLSA','BLDU TS','VCTS BLDU'
+    ];
+    const filterPattern = new RegExp(`\\b(${weatherPhenomena.map(code => code.replace('+', '\\+')).join('|')})\\b`);
+    allMetarData = allMetarData.filter(r => r.metar && filterPattern.test(r.metar));
+    renderAll();
+  }
+  initializeApp();
+</script>
+</body>
+</html>
